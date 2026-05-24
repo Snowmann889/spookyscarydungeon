@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Dungeon Crawler - Advanced</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: Arial; background: #1a1a1a; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 10px; }
+.container { display: grid; grid-template-columns: 800px 320px; gap: 20px; }
+canvas { border: 3px solid #8b4513; background: #000; display: block; }
+.panel { background: #1a1a1a; border: 2px solid #8b4513; padding: 12px; color: #daa520; font-size: 10px; max-height: 600px; overflow-y: auto; }
+h2 { color: #ffff00; border-bottom: 2px solid #8b4513; padding-bottom: 5px; margin: 8px 0 5px 0; font-size: 12px; }
+.stat { display: flex; justify-content: space-between; margin: 3px 0; padding: 2px; background: #0a0a0a; font-size: 10px; }
+.bar { width: 100%; height: 10px; background: #333; border: 1px solid #8b4513; margin: 2px 0; overflow: hidden; }
+.bar-fill { height: 100%; }
+.slot { background: #1a1a1a; border: 1px solid #666; padding: 4px; margin: 2px 0; cursor: pointer; font-size: 9px; border-radius: 2px; }
+.slot:hover { border-color: #daa520; background: #2a2a2a; }
+.item { background: #0a0a0a; padding: 4px; margin: 2px 0; border-left: 3px solid #ff0; display: flex; justify-content: space-between; align-items: center; font-size: 9px; }
+button { background: #0a0; color: #000; border: none; padding: 2px 6px; font-weight: bold; cursor: pointer; border-radius: 2px; font-size: 9px; }
+button:hover { background: #0f0; }
+.shop-item { background: #0a0a0a; padding: 4px; margin: 2px 0; border-left: 3px solid #0a0; cursor: pointer; font-size: 9px; }
+.shop-item:hover { background: #1a1a1a; border-left-color: #0f0; }
+.msg { background: #2a1a0a; border-left: 3px solid #fa0; padding: 6px; margin-top: 6px; color: #fa0; min-height: 25px; font-size: 9px; }
+.modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 1000; justify-content: center; align-items: center; }
+.modal.show { display: flex; }
+.modal-content { background: #1a1a1a; border: 3px solid #8b4513; padding: 20px; border-radius: 10px; max-width: 400px; color: #daa520; }
+.modal h1 { color: #ffff00; margin-bottom: 15px; font-size: 20px; }
+.talent { background: #0a0a0a; padding: 10px; margin: 8px 0; border: 2px solid #8b4513; cursor: pointer; border-radius: 5px; }
+.talent:hover { border-color: #ffff00; background: #1a1a1a; }
+.talent-name { color: #ffff00; font-weight: bold; }
+.talent-desc { color: #999; font-size: 9px; margin-top: 3px; }
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-thumb { background: #8b4513; border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <canvas id="c" width="800" height="600"></canvas>
+  
+  <div class="panel">
+    <h2>⚔ HERO</h2>
+    <button onclick="alert('TEST BUTTON WORKS!')" style="background:#f00;width:100%;margin-bottom:10px;">TEST BUTTON</button>
+    <div class="stat"><span>Lv:</span> <span id="lv">1</span></div>
+    <div class="stat"><span>EXP:</span> <span id="exp">0/100</span></div>
+    <div class="bar"><div class="bar-fill" id="expb" style="background:#4466ff;width:0%;"></div></div>
+    <div class="stat"><span>ATK:</span> <span id="atk">30</span></div>
+    <div class="stat"><span>DEF:</span> <span id="def">8</span></div>
+    <div class="stat"><span>HP:</span> <span id="hp">150/150</span></div>
+    <div class="bar"><div class="bar-fill" id="hpb" style="background:#0f0;width:100%;"></div></div>
+    <div class="stat"><span>💰:</span> <span id="gld">0</span></div>
+    <div class="stat"><span>Combo:</span> <span id="combo">0x</span></div>
+    <div class="stat"><span>👿:</span> <span id="ene">0</span></div>
+    <div class="stat"><span>Wave:</span> <span id="wave">1</span></div>
+    
+    <h2>⚙️ EQUIP</h2>
+    <div class="slot" onclick="unequip('sword')"><span id="sword">Empty</span></div>
+    <div class="slot" onclick="unequip('armor')"><span id="armor">Empty</span></div>
+    <div class="slot" onclick="unequip('ring')"><span id="ring">Empty</span></div>
+    <div class="slot" onclick="unequip('amulet')"><span id="amulet">Empty</span></div>
+
+    <h2>🏪 SHOP</h2>
+    <div id="shop"></div>
+
+    <h2>🎒 INV</h2>
+    <div id="items"></div>
+    
+    <button onclick="prestigeReset()" style="width:100%;margin-top:8px;background:#a00;">PRESTIGE (x<span id="prestige">1</span>)</button>
+    <div class="msg" id="msg">Kill enemies!</div>
+  </div>
+</div>
+
+<div class="modal" id="talentModal">
+  <div class="modal-content">
+    <h1>⭐ LEVEL UP!</h1>
+    <p id="talentText" style="color:#ffff00;margin-bottom:15px;"></p>
+    <div id="talentList"></div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+const game = {
+  level: 1, exp: 0, expNeeded: 100,
+  hp: 150, maxHp: 150,
+  baseAtk: 30, atk: 30,
+  baseDef: 8, def: 8,
+  gold: 0, prestige: 1,
+  combo: 0, comboTimer: 0,
+  wave: 1, waveKills: 0,
+  inventory: [
+    { name: 'Iron Sword', type: 'sword', bonus: 10 },
+    { name: 'Leather Armor', type: 'armor', bonus: 5 },
+    { name: 'Health Potion', type: 'potion', bonus: 50 }
+  ],
+  equipment: { sword: null, armor: null, ring: null, amulet: null },
+  talents: { attackSpeed: 0, healthRegen: 0, crit: 0, magicAttack: 0 },
+  lastSpawn: 0, spawnCount: 0
+};
+
+const player = { x: 400, y: 300, vx: 0, vy: 0, speed: 3, acd: 0, magicCD: 0 };
+let enemies = [], items = [], particles = [], tiles = [];
+
+const SHOP = {
+  sword: { n: 'Iron Sword', c: 50, t: 'sword', b: 10 },
+  blade: { n: 'Steel Blade', c: 150, t: 'sword', b: 25 },
+  greatsword: { n: 'Greatsword', c: 300, t: 'sword', b: 45 },
+  armor: { n: 'Leather Armor', c: 75, t: 'armor', b: 5 },
+  heavyarmor: { n: 'Steel Armor', c: 200, t: 'armor', b: 25 },
+  ring: { n: 'Gold Ring', c: 100, t: 'ring', b: 8 },
+  amulet: { n: 'Ruby Amulet', c: 150, t: 'amulet', b: 12 },
+  potion: { n: 'Health Potion', c: 30, t: 'potion', b: 50 }
+};
+
+const TALENTS = {
+  attackSpeed: { name: 'Fast Attacks', desc: 'Attack 25% faster', effect: () => player.acd -= 5 },
+  healthRegen: { name: 'Regenerate', desc: '+1 HP/sec', effect: () => {} },
+  crit: { name: 'Critical Hit', desc: '+25% damage on crits', effect: () => {} },
+  magicAttack: { name: 'Magic Bolt', desc: 'E = ranged attack', effect: () => {} }
+};
+
+const keys = {};
+window.addEventListener('keydown', (e) => {
+  keys[e.key.toLowerCase()] = true;
+  if (e.key === ' ') { e.preventDefault(); attack(); }
+  if (e.key === 'e' || e.key === 'E') { e.preventDefault(); magicAttack(); }
+  
+  // EQUIP BY NUMBER KEY
+  const num = parseInt(e.key);
+  if (num >= 1 && num <= 9) {
+    const idx = num - 1;
+    if (idx < game.inventory.length) {
+      console.log('Equipping item', idx);
+      equip(idx);
+    }
+  }
+});
+window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+
+function genDungeon() {
+  tiles = [];
+  for (let y = 0; y < 600; y += 40) {
+    for (let x = 0; x < 800; x += 40) {
+      const r = Math.random();
+      tiles.push({ x, y, w: 40, h: 40, t: r < 0.8 ? 'f' : r < 0.95 ? 'w' : 'c' });
+    }
+  }
+  enemies = [];
+  items = [];
+  game.lastSpawn = Date.now();
+  game.spawnCount = 0;
+  spawnWave();
+}
+
+function spawnWave() {
+  const baseCount = 4 + Math.floor(game.wave / 3);
+  const cnt = baseCount + Math.floor(game.wave / 2) + Math.floor(Math.random() * 4);
+  const difficultyMultiplier = 1 + (game.wave * 0.3);
+  
+  for (let i = 0; i < cnt; i++) {
+    let x, y, ok;
+    do {
+      ok = true;
+      x = Math.random() * 760 + 20;
+      y = Math.random() * 560 + 20;
+      if (Math.hypot(x - player.x, y - player.y) < 150) ok = false;
+    } while (!ok);
+    
+    const isBoss = (game.wave > 5 && Math.random() < (0.05 + game.wave * 0.02)) || (game.spawnCount > 20 && Math.random() < 0.15);
+    
+    if (isBoss) {
+      const bossHP = 150 + game.level * 30 + game.wave * 40;
+      const boss = { 
+        n: '👹 BOSS', 
+        hp: bossHP, 
+        mhp: bossHP, 
+        a: 12 + game.level * 3 + game.wave * 2, 
+        c: '#f00', 
+        e: 500 + game.wave * 100, 
+        boss: true, 
+        x, y, w: 40, h: 50, 
+        vx: (Math.random() - 0.5) * 2, 
+        vy: (Math.random() - 0.5) * 2, 
+        st: Date.now(), 
+        lat: 0 
+      };
+      enemies.push(boss);
+    } else {
+      const types = [
+        { n: 'Goblin', hp: 12 + game.level * 3, a: 3 + game.level, c: '#0a0', e: 25, type: 'melee' },
+        { n: 'Archer', hp: 8 + game.level * 2, a: 5 + game.level, c: '#a0a', e: 30, type: 'ranged' },
+        { n: 'Orc', hp: 20 + game.level * 4, a: 4 + game.level * 1.5, c: '#a40', e: 40, type: 'heavy' },
+        { n: 'Skeleton', hp: 15 + game.level * 3, a: 3.5 + game.level, c: '#ccc', e: 35, type: 'fast' },
+        { n: 'Demon', hp: 25 + game.level * 5, a: 6 + game.level * 2, c: '#d00', e: 60, type: 'fast' },
+        { n: 'Troll', hp: 40 + game.level * 6, a: 5 + game.level * 1.5, c: '#080', e: 50, type: 'heavy' }
+      ];
+      
+      let t = types[Math.floor(Math.random() * types.length)];
+      
+      // Higher waves spawn harder enemies more often
+      if (game.wave > 5 && Math.random() < 0.5) {
+        t = types[Math.floor(Math.random() * types.length)];
+      }
+      
+      const scaledHP = Math.floor(t.hp * difficultyMultiplier);
+      const scaledATK = Math.floor(t.a * difficultyMultiplier);
+      
+      enemies.push({ 
+        x, y, w: 30, h: 40, 
+        n: t.n, 
+        hp: scaledHP, 
+        mhp: scaledHP, 
+        a: scaledATK, 
+        c: t.c, 
+        e: Math.floor(t.e * (1 + game.wave * 0.1)),
+        type: t.type, 
+        vx: (Math.random() - 0.5) * (t.type === 'fast' ? 3 : 2), 
+        vy: (Math.random() - 0.5) * (t.type === 'fast' ? 3 : 2), 
+        st: Date.now(), 
+        lat: 0 
+      });
+    }
+  }
+  game.spawnCount++;
+}
+
+function dropItem(x, y, bonus) {
+  const types = ['sword', 'armor', 'potion', 'ring'];
+  const ty = types[Math.floor(Math.random() * types.length)];
+  const s = SHOP[ty];
+  items.push({ x, y, ty, n: s.n, b: s.b + bonus });
+}
+
+function draw() {
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, 800, 600);
+  ctx.shadowColor = 'transparent';
+  ctx.shadowBlur = 0;
+  
+  // Draw tiles - simple
+  tiles.forEach(t => {
+    if (t.t === 'f') {
+      ctx.fillStyle = '#1a1a1a';
+      ctx.fillRect(t.x, t.y, t.w, t.h);
+      ctx.fillStyle = '#2a2a2a';
+      ctx.fillRect(t.x, t.y, 20, 20);
+      ctx.fillRect(t.x + 20, t.y + 20, 20, 20);
+    } else if (t.t === 'w') {
+      ctx.fillStyle = '#6b4423';
+      ctx.fillRect(t.x, t.y, t.w, t.h);
+      ctx.fillStyle = '#8b6f47';
+      ctx.fillRect(t.x + 2, t.y + 2, 9, 9);
+      ctx.fillRect(t.x + 12, t.y + 2, 9, 9);
+      ctx.fillRect(t.x + 22, t.y + 2, 9, 9);
+      ctx.fillRect(t.x + 2, t.y + 14, 9, 9);
+    } else if (t.t === 'c') {
+      ctx.fillStyle = '#8b6914';
+      ctx.fillRect(t.x + 4, t.y + 10, 32, 20);
+      ctx.fillStyle = '#d4af37';
+      ctx.fillRect(t.x + 6, t.y + 8, 28, 3);
+    }
+  });
+  
+  // Draw items - optimized
+  items.forEach(it => {
+    if (it.ty === 'sword') {
+      ctx.fillStyle = '#ffaa00';
+      ctx.fillRect(it.x - 3, it.y - 12, 6, 24);
+      ctx.fillStyle = '#ffdd00';
+      ctx.fillRect(it.x - 2, it.y - 10, 4, 20);
+    } else if (it.ty === 'armor') {
+      ctx.fillStyle = '#4444ff';
+      ctx.fillRect(it.x - 7, it.y - 7, 14, 14);
+      ctx.fillStyle = '#6666ff';
+      ctx.fillRect(it.x - 5, it.y - 5, 10, 10);
+    } else if (it.ty === 'ring') {
+      ctx.strokeStyle = '#ffff00';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(it.x, it.y, 7, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (it.ty === 'potion') {
+      ctx.fillStyle = '#00ff00';
+      ctx.fillRect(it.x - 4, it.y - 8, 8, 16);
+      ctx.fillStyle = '#ff0000';
+      ctx.fillRect(it.x - 6, it.y - 10, 12, 4);
+    }
+  });
+  
+  // Draw player - optimized
+  ctx.fillStyle = '#0088ff';
+  ctx.fillRect(player.x - 10, player.y - 14, 20, 28);
+  ctx.fillStyle = '#ffcc99';
+  ctx.fillRect(player.x - 7, player.y - 20, 14, 8);
+  ctx.fillStyle = '#000';
+  ctx.fillRect(player.x - 4, player.y - 16, 2, 2);
+  ctx.fillRect(player.x + 2, player.y - 16, 2, 2);
+  
+  // Attack cooldown
+  if (player.acd > 0) {
+    const coolPercent = 1 - (player.acd / 20);
+    ctx.strokeStyle = '#ff6666';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, 25, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * coolPercent);
+    ctx.stroke();
+  }
+  
+  // Magic cooldown
+  if (player.magicCD > 0) {
+    const coolPercent = 1 - (player.magicCD / 30);
+    ctx.strokeStyle = '#6666ff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, 30, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * coolPercent);
+    ctx.stroke();
+  }
+  
+  // Draw enemies - optimized
+  enemies.forEach(e => {
+    if (e.boss) {
+      ctx.fillStyle = '#ff0000';
+      ctx.fillRect(e.x - 14, e.y - 18, 28, 36);
+      ctx.fillStyle = '#ffff00';
+      ctx.fillRect(e.x - 8, e.y - 12, 5, 5);
+      ctx.fillRect(e.x + 3, e.y - 12, 5, 5);
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(e.x - 8, e.y - 5, 16, 3);
+    } else if (e.type === 'melee') {
+      ctx.fillStyle = '#00cc00';
+      ctx.fillRect(e.x - 10, e.y - 14, 20, 28);
+      ctx.fillStyle = '#ff0000';
+      ctx.fillRect(e.x - 4, e.y - 12, 2, 2);
+      ctx.fillRect(e.x + 2, e.y - 12, 2, 2);
+    } else if (e.type === 'ranged') {
+      ctx.fillStyle = '#aa00aa';
+      ctx.fillRect(e.x - 10, e.y - 14, 20, 28);
+      ctx.fillStyle = '#ffff00';
+      ctx.fillRect(e.x - 4, e.y - 12, 2, 2);
+      ctx.fillRect(e.x + 2, e.y - 12, 2, 2);
+      ctx.strokeStyle = '#8b4513';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(e.x + 8, e.y - 8);
+      ctx.lineTo(e.x + 8, e.y + 8);
+      ctx.stroke();
+    } else if (e.type === 'heavy') {
+      ctx.fillStyle = '#bb6600';
+      ctx.fillRect(e.x - 12, e.y - 14, 24, 28);
+      ctx.fillStyle = '#ffff99';
+      ctx.fillRect(e.x - 9, e.y - 8, 2, 4);
+      ctx.fillRect(e.x + 7, e.y - 8, 2, 4);
+    } else if (e.type === 'fast') {
+      ctx.fillStyle = '#dddddd';
+      ctx.fillRect(e.x - 10, e.y - 14, 20, 28);
+      ctx.fillStyle = '#000';
+      ctx.fillRect(e.x - 5, e.y - 12, 3, 3);
+      ctx.fillRect(e.x + 2, e.y - 12, 3, 3);
+    }
+    
+    // HP bar
+    ctx.fillStyle = '#222';
+    ctx.fillRect(e.x - 20, e.y - (e.boss ? 50 : 40), 40, 3);
+    const hp = e.hp / e.mhp;
+    ctx.fillStyle = e.boss ? '#ff0000' : hp > 0.5 ? '#00ff00' : '#ffaa00';
+    ctx.fillRect(e.x - 20, e.y - (e.boss ? 50 : 40), 40 * hp, 3);
+  });
+  
+  // Gold display
+  ctx.font = 'bold 48px Arial';
+  ctx.fillStyle = '#ffff00';
+  ctx.textAlign = 'left';
+  ctx.fillText('💰 ' + game.gold, 20, 55);
+  
+  // Combo
+  if (game.combo > 0) {
+    ctx.font = 'bold 32px Arial';
+    ctx.fillStyle = '#ff0000';
+    ctx.fillText(game.combo + 'x COMBO!', 20, 120);
+  }
+}
+
+function update() {
+  player.vx = player.vy = 0;
+  if (keys['w'] || keys['arrowup']) player.vy = -player.speed;
+  if (keys['s'] || keys['arrowdown']) player.vy = player.speed;
+  if (keys['a'] || keys['arrowleft']) player.vx = -player.speed;
+  if (keys['d'] || keys['arrowright']) player.vx = player.speed;
+  
+  player.x += player.vx;
+  player.y += player.vy;
+  player.x = Math.max(20, Math.min(780, player.x));
+  player.y = Math.max(20, Math.min(580, player.y));
+  
+  if (player.acd > 0) player.acd--;
+  if (player.magicCD > 0) player.magicCD--;
+  if (game.comboTimer > 0) game.comboTimer--;
+  else game.combo = 0;
+  
+  if (game.talents.healthRegen > 0 && game.hp < game.maxHp) game.hp += 0.5;
+  
+  items.forEach((it, i) => {
+    if (Math.hypot(it.x - player.x, it.y - player.y) < 30) {
+      game.inventory.push({ name: it.n, type: it.ty, bonus: it.b });
+      items.splice(i, 1);
+      render();
+    }
+  });
+  
+  enemies.forEach((e, i) => {
+    e.x += e.vx;
+    e.y += e.vy;
+    if (e.x < 20 || e.x > 780) e.vx *= -1;
+    if (e.y < 20 || e.y > 580) e.vy *= -1;
+    
+    const d = Math.hypot(e.x - player.x, e.y - player.y);
+    if (e.type === 'ranged' && d < 200 && d > 50) {
+      const dx = player.x - e.x, dy = player.y - e.y, len = Math.hypot(dx, dy);
+      e.vx = (dx / len) * 0.5;
+      e.vy = (dy / len) * 0.5;
+    } else if (d < 120) {
+      const dx = player.x - e.x, dy = player.y - e.y, len = Math.hypot(dx, dy);
+      const speed = e.type === 'fast' ? 2 : e.boss ? 1.2 : 1.5;
+      e.vx = (dx / len) * speed;
+      e.vy = (dy / len) * speed;
+    }
+    
+    if (d < 30) {
+      const now = Date.now();
+      if (now - e.lat > 1000) {
+        game.hp -= 25;
+        e.lat = now;
+        if (game.hp <= 0) {
+          game.hp = game.maxHp;
+          player.x = 400;
+          player.y = 300;
+          enemies.splice(i, 1);
+        }
+      }
+    }
+  });
+  
+  if (Date.now() - game.lastSpawn > 15000) {
+    spawnWave();
+    game.lastSpawn = Date.now();
+    game.wave++;
+  }
+}
+
+function attack() {
+  if (player.acd > 0) return;
+  player.acd = 20 - game.talents.attackSpeed * 5;
+  
+  enemies.forEach((e, i) => {
+    const d = Math.hypot(e.x - player.x, e.y - player.y);
+    if (d < 100) {
+      const crit = Math.random() < (game.talents.crit * 0.1) ? 2 : 1;
+      const dmg = Math.max(2, (game.atk + Math.random() * 6 - e.a * 0.2) * crit);
+      e.hp -= dmg;
+      
+      if (e.hp <= 0) {
+        game.gold += (e.e + (e.boss ? 200 : 0)) * game.prestige;
+        game.exp += e.e;
+        game.combo++;
+        game.comboTimer = 60;
+        dropItem(e.x, e.y, e.boss ? 20 : 0);
+        
+        if (game.exp >= game.expNeeded) levelUp();
+        
+        enemies.splice(i, 1);
+        render();
+      }
+    }
+  });
+}
+
+function magicAttack() {
+  if (player.magicCD > 0 || game.talents.magicAttack === 0) return;
+  player.magicCD = 30;
+  
+  enemies.forEach((e, i) => {
+    const d = Math.hypot(e.x - player.x, e.y - player.y);
+    if (d < 200) {
+      const dmg = game.atk * 0.6 + Math.random() * 5;
+      e.hp -= dmg;
+      
+      if (e.hp <= 0) {
+        game.gold += (e.e + (e.boss ? 200 : 0)) * game.prestige;
+        game.exp += e.e;
+        dropItem(e.x, e.y, e.boss ? 20 : 0);
+        
+        if (game.exp >= game.expNeeded) levelUp();
+        enemies.splice(i, 1);
+        render();
+      }
+    }
+  });
+}
+
+function levelUp() {
+  game.level++;
+  game.exp -= game.expNeeded;
+  game.expNeeded = Math.floor(game.expNeeded * 1.2);
+  game.maxHp += 25;
+  game.hp = game.maxHp;
+  game.baseAtk += 2;
+  game.baseDef += 1.5;
+  recalc();
+  showTalentModal();
+}
+
+function showTalentModal() {
+  const modal = document.getElementById('talentModal');
+  const list = document.getElementById('talentList');
+  list.innerHTML = '';
+  
+  const talents = Object.keys(TALENTS).sort(() => Math.random() - 0.5).slice(0, 3);
+  talents.forEach(t => {
+    const div = document.createElement('div');
+    div.className = 'talent';
+    div.innerHTML = `<div class="talent-name">${TALENTS[t].name}</div><div class="talent-desc">${TALENTS[t].desc}</div>`;
+    div.onclick = () => {
+      game.talents[t]++;
+      TALENTS[t].effect();
+      modal.classList.remove('show');
+    };
+    list.appendChild(div);
+  });
+  
+  modal.classList.add('show');
+}
+
+function equip(i) {
+  alert('EQUIP CALLED! Index: ' + i);
+  console.log('equip() running');
+  
+  if (i < 0 || i >= game.inventory.length) {
+    alert('Invalid index!');
+    return;
+  }
+  
+  const it = game.inventory[i];
+  alert('Item: ' + it.name);
+  
+  // Just try to equip it directly
+  game.equipment.sword = it;
+  game.inventory.splice(i, 1);
+  
+  alert('Equipped! New inventory length: ' + game.inventory.length);
+  recalc();
+  render();
+}
+
+function equipInventoryItem(i) {
+  console.log('equipInventoryItem called with:', i);
+  equip(i);
+}
+
+function unequip(slot) {
+  const it = game.equipment[slot];
+  if (it) {
+    game.inventory.push(it);
+    game.equipment[slot] = null;
+    document.getElementById(slot).textContent = 'Empty';
+    recalc();
+    render();
+  }
+}
+
+function recalc() {
+  game.atk = game.baseAtk;
+  game.def = game.baseDef;
+  if (game.equipment.sword) game.atk += game.equipment.sword.bonus;
+  if (game.equipment.armor) game.def += game.equipment.armor.bonus;
+  if (game.equipment.ring) game.atk += game.equipment.ring.bonus;
+  if (game.equipment.amulet) game.def += game.equipment.amulet.bonus;
+}
+
+function buy(key) {
+  const s = SHOP[key];
+  if (game.gold >= s.c) {
+    game.gold -= s.c;
+    game.inventory.push({ name: s.n, type: s.t, bonus: s.b });
+    render();
+  }
+}
+
+function prestigeReset() {
+  if (confirm('Reset progress? Gain x' + (game.prestige + 1) + ' gold multiplier!')) {
+    game.prestige++;
+    game.level = 1;
+    game.exp = 0;
+    game.expNeeded = 100;
+    game.hp = 150;
+    game.maxHp = 150;
+    game.baseAtk = 30;
+    game.baseDef = 8;
+    game.gold = 0;
+    game.combo = 0;
+    game.wave = 1;
+    game.inventory = [{ name: 'Iron Sword', type: 'sword', bonus: 10 }, { name: 'Leather Armor', type: 'armor', bonus: 5 }, { name: 'Health Potion', type: 'potion', bonus: 50 }];
+    game.equipment = { sword: null, armor: null, ring: null, amulet: null };
+    recalc();
+    render();
+    genDungeon();
+  }
+}
+
+function renderShop() {
+  const s = document.getElementById('shop');
+  s.innerHTML = '';
+  Object.keys(SHOP).forEach(k => {
+    const it = SHOP[k];
+    const div = document.createElement('div');
+    div.className = 'shop-item';
+    div.textContent = it.n + ' 💰' + it.c;
+    div.onclick = () => buy(k);
+    s.appendChild(div);
+  });
+}
+
+let lastInventorySize = 0;
+
+function render() {
+  document.getElementById('lv').textContent = game.level;
+  document.getElementById('exp').textContent = game.exp + '/' + game.expNeeded;
+  document.getElementById('expb').style.width = (game.exp / game.expNeeded * 100) + '%';
+  document.getElementById('atk').textContent = game.atk;
+  document.getElementById('def').textContent = game.def;
+  document.getElementById('hp').textContent = Math.floor(game.hp) + '/' + game.maxHp;
+  document.getElementById('hpb').style.width = (game.hp / game.maxHp * 100) + '%';
+  document.getElementById('gld').textContent = game.gold;
+  document.getElementById('ene').textContent = enemies.length;
+  document.getElementById('combo').textContent = game.combo + 'x';
+  document.getElementById('wave').textContent = game.wave;
+  document.getElementById('prestige').textContent = game.prestige;
+  
+  // Update equipment
+  document.getElementById('sword').textContent = game.equipment.sword ? game.equipment.sword.name + ' (+' + game.equipment.sword.bonus + ')' : 'Empty';
+  document.getElementById('armor').textContent = game.equipment.armor ? game.equipment.armor.name + ' (+' + game.equipment.armor.bonus + ')' : 'Empty';
+  document.getElementById('ring').textContent = game.equipment.ring ? game.equipment.ring.name + ' (+' + game.equipment.ring.bonus + ')' : 'Empty';
+  document.getElementById('amulet').textContent = game.equipment.amulet ? game.equipment.amulet.name + ' (+' + game.equipment.amulet.bonus + ')' : 'Empty';
+  
+  // ONLY rebuild inventory if size changed
+  if (game.inventory.length !== lastInventorySize) {
+    lastInventorySize = game.inventory.length;
+    const inv = document.getElementById('items');
+    let html = '';
+    
+    if (game.inventory.length === 0) {
+      inv.innerHTML = '<div style="color:#999;">Empty</div>';
+    } else {
+      for (let i = 0; i < game.inventory.length; i++) {
+        html += '<div class="item" style="display:flex;justify-content:space-between;align-items:center;">' +
+                '<span>' + game.inventory[i].name + ' (+' + game.inventory[i].bonus + ')</span>' +
+                '<button onclick="equipInventoryItem(' + i + ')" style="margin-left:10px;">USE</button>' +
+                '</div>';
+      }
+      inv.innerHTML = html;
+    }
+  }
+}
+
+function loop() {
+  draw();
+  update();
+  render();
+  requestAnimationFrame(loop);
+}
+
+genDungeon();
+renderShop();
+render();
+recalc();
+
+// Auto-equip starting items
+game.equipment.sword = game.inventory[0];
+game.equipment.armor = game.inventory[1];
+game.inventory.splice(1, 1);
+game.inventory.splice(0, 1);
+document.getElementById('sword').textContent = 'Iron Sword (+10)';
+document.getElementById('armor').textContent = 'Leather Armor (+5)';
+recalc();
+render();
+
+loop();
+</script>
+</body>
+</html>
