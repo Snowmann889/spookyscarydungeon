@@ -40,7 +40,6 @@ button:hover { background: #0f0; }
   
   <div class="panel">
     <h2>⚔ HERO</h2>
-    <button onclick="alert('TEST BUTTON WORKS!')" style="background:#f00;width:100%;margin-bottom:10px;">TEST BUTTON</button>
     <div class="stat"><span>Lv:</span> <span id="lv">1</span></div>
     <div class="stat"><span>EXP:</span> <span id="exp">0/100</span></div>
     <div class="bar"><div class="bar-fill" id="expb" style="background:#4466ff;width:0%;"></div></div>
@@ -533,22 +532,16 @@ function showTalentModal() {
 }
 
 function equip(i) {
-  alert('EQUIP CALLED! Index: ' + i);
-  console.log('equip() running');
-  
   if (i < 0 || i >= game.inventory.length) {
-    alert('Invalid index!');
     return;
   }
   
   const it = game.inventory[i];
-  alert('Item: ' + it.name);
   
   // Just try to equip it directly
   game.equipment.sword = it;
   game.inventory.splice(i, 1);
   
-  alert('Equipped! New inventory length: ' + game.inventory.length);
   recalc();
   render();
 }
